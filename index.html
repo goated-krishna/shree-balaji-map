@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Society block map</title>
+<meta name="claude:search" content="A phone-first map of a housing society for drivers at the gate. Pick or type a block name and the road from the gate to that block turns orange, with turn-by-turn arrows. Flat navy blocks on a light pink plan with white roads, like a printed site plan or campus wayfinding map.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{color-scheme:light;--bg:#fde8ee;--plot:#fff7f8;--ink:#141833;--navy:#1b2150;--edge:#3a3d4d;--route:#ff6a00;--routeDk:#8f3800;--gate:#d4213d;--green:#58b04a;--rim:#8a5a3c;--court:#f2d35b;--muted:#5b5f78}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Gujarati",sans-serif;overflow:hidden}
+button{font:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--route);outline-offset:2px}
+#app{height:100%;display:grid;grid-template-rows:minmax(0,60fr) minmax(0,40fr)}
+#mapwrap{position:relative;overflow:hidden;background:var(--plot)}
+#map{width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
+#panel{background:#fff;border-top:3px solid var(--navy);padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));overflow-y:auto}
+#top{position:sticky;top:-12px;margin:-12px 0 0;padding:4px 0;background:#fff;z-index:1}
+.sbox{display:flex;align-items:center;gap:10px;border:3px solid #111;border-radius:16px;padding:0 8px 0 16px;background:#fff}
+.sbox>svg{width:28px;height:28px;flex:none;color:var(--muted)}
+.field{position:relative;flex:1;display:flex}
+#q{flex:1;border:0;outline:0;font-size:30px;font-weight:800;letter-spacing:.02em;height:56px;padding:0 0 0 8px;background:none;color:var(--ink);caret-color:#111;text-transform:uppercase}
+#q::placeholder{text-transform:none;font-weight:500;font-size:22px;letter-spacing:0;color:#9a9db0}
+.caret{position:absolute;left:3px;top:50%;width:3px;height:34px;margin-top:-17px;background:#111;border-radius:2px;animation:blink 1.06s steps(1) infinite;pointer-events:none}
+@keyframes blink{50%{opacity:0}}
+#q::-webkit-search-cancel-button{display:none}
+#qx{border:0;background:#eceef6;border-radius:10px;width:44px;height:44px;font-size:24px;color:var(--ink)}
+#sugg{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+#sugg:empty{display:none}
+#sugg button{min-height:64px;min-width:96px;padding:0 24px;border-radius:14px;border:3px solid var(--navy);background:#fff;color:var(--navy);font-size:28px;font-weight:900}
+.sbox.bad{border-color:#d4213d;animation:bad .9s steps(1) infinite}
+@keyframes bad{50%{border-color:#f6b8c3}}
+#sugg p{margin:6px 0;color:var(--gate);font-weight:700}
+#phases{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0 10px}
+#phases button{min-height:58px;border-radius:14px;border:2px solid #b9bccb;background:#fff;color:#111;font-size:30px;font-weight:900;line-height:1}
+#phases button[aria-selected=true]{background:#e6e9f6;border:4px solid #111}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:8px}
+#grid button{min-height:54px;border-radius:12px;border:0;background:var(--navy);color:#fff;font-size:22px;font-weight:800}
+#grid button:active{background:var(--route);color:#111}
+.dest{display:flex;align-items:center;gap:14px}
+#dname{background:var(--route);color:#111;font-weight:900;font-size:34px;line-height:1;padding:12px 16px;border-radius:14px;border:3px solid var(--routeDk);flex:none}
+.dtxt{display:grid}
+.dtxt b{font-size:18px}
+#steps{list-style:none;padding:0;margin:14px 0;display:flex;flex-wrap:wrap;gap:8px}
+#steps li{display:grid;justify-items:center;gap:2px;background:#fff1e6;border:2px solid #ffc79e;border-radius:12px;padding:8px 10px;min-width:84px;text-align:center;font-weight:700;font-size:14px;line-height:1.2}
+#steps svg{width:34px;height:34px;color:var(--routeDk)}
+#steps li.end{background:var(--route);border-color:var(--routeDk)}
+#steps li.end svg{color:#111}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.acts button{min-height:50px;padding:0 16px;border-radius:12px;border:2px solid var(--navy);background:#fff;color:var(--navy);font-weight:800;font-size:16px;display:inline-flex;align-items:center;gap:8px}
+#note{margin:8px 0 0;font-size:13px;color:var(--muted)}
+#note:empty{display:none}
+.blk rect{fill:var(--navy)}
+.blk text{fill:#fff;font-weight:800;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.blk.on rect{fill:var(--route);stroke:#111;stroke-width:3}
+.blk.on text{fill:#111}
+.ring{fill:none;stroke:var(--route);stroke-width:4;animation:pulse 1.4s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes pulse{from{opacity:.9;transform:scale(1)}to{opacity:0;transform:scale(1.6)}}
+.flow{animation:flow 1s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-16}}
+#north{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:max(10px,env(safe-area-inset-right,0px));width:46px;height:46px;border-radius:50%;border:2px solid #111;background:#fff;display:grid;place-items:center;box-shadow:0 2px 6px rgb(0 0 0/.25);padding:0}
+#north svg{width:30px;height:30px}
+@media (prefers-reduced-motion:reduce){.ring,.flow,.sbox.bad{animation:none}}
+@media (min-width:820px){#app{grid-template-rows:none;grid-template-columns:minmax(0,1fr) 400px}#panel{max-height:none;border-top:0;border-left:3px solid var(--navy)}}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div id="mapwrap">
+    <svg id="map" viewBox="0 0 400 400" role="img" aria-label="Society map with blocks and roads"></svg>
+    <button id="north" hidden aria-label="Turn map back upright"><svg viewBox="0 0 24 24"><path d="M12 2.5l5 11-5-2.6-5 2.6z" fill="#d4213d"/><path d="M12 21.5l-5-8 5 2.6 5-2.6z" fill="#9aa0b0"/></svg></button>
+  </div>
+  <section id="panel">
+    <div id="pick">
+      <div id="top"><form id="sf" autocomplete="off">
+        <div class="sbox">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+          <div class="field"><span class="caret" id="caret"></span><input id="q" type="search" aria-label="Block name" placeholder="4K, 3R, 2GG" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go"></div>
+          <button type="button" id="qx" aria-label="Clear" hidden>×</button>
+        </div>
+      </form>
+      <div id="sugg" aria-live="polite"></div>
+      </div>
+      <div id="phases" role="tablist"></div>
+      <div id="grid"></div>
+    </div>
+    <div id="info" hidden>
+      <div class="dest">
+        <div id="dname">2B</div>
+        <div class="dtxt"><b>Follow the orange road</b></div>
+      </div>
+      <ol id="steps"></ol>
+      <div class="acts">
+        <button id="back">Other block</button>
+        <button id="share">Copy link</button>
+      </div>
+      <p id="note"></p>
+    </div>
+  </section>
+</div>
+
+<script>
+{
+// ---------- data (map units) ----------
+// [name, centreX, centreY, width, height, rotationDeg]
+const BL=[];
+[['2J',82],['2I',138],['2H',205],['2G',267],['2F',334],['2E',398],['2D',537],['2C',601],['2B',675],['2A',745]].forEach(([n,y])=>BL.push([n,825,y,44,54]));
+[['3P','3O',98],['3M','3N',180],['3L','3K',248],['3I','3J',321],['3H','3G',401],['3E','3F',474],['3D','3C',550],['3A','3B',633]].forEach(([a,b,y])=>{BL.push([a,667,y,60,57]);BL.push([b,731,y,60,57])});
+BL.push(['4B',671,737,60,79],['4A',735,737,60,79],['4C',551,737,75,79],['4D',455,737,75,79]);
+[['4J',197],['4K',278],['4L',358]].forEach(([n,y])=>BL.push([n,551,y,75,66]));
+[['4I',243],['4H',330],['4G',427],['4F',527],['4E',621]].forEach(([n,y])=>BL.push([n,455,y,75,68]));
+[['3V',222],['3U',322],['3T',394],['3S',470],['3R',564],['3Q',636]].forEach(([n,y])=>BL.push([n,356,y,58,61]));
+[['2EE',200,358],['2FF',262,358],['2DD',200,426],['2CC',262,426],['2AA',200,494],['2BB',262,494]].forEach(([n,x,y])=>BL.push([n,x,y,55,51]));
+BL.push(['2GG',104,430,55,52],['2HH',104,502,55,52],['2O',115,572,55,52],['2P',207,572,58,52],['2Q',273,572,58,52],
+ ['2M',124,647.5,56,52],['2N',186,647.5,56,52],['2L',128,721,55,52],['2K',190,721,55,52],
+ ['2Y',104,310,56,55],['2Z',104,370,56,55]);
+[['2X',117,227],['2W',176,205],['2V',235,182],['2U',292,160],['2T',352,137],['2S',411,114,-13]].forEach(([n,x,y,a=-20])=>BL.push([n,x,y,56,48,a]));
+BL.push(['2R',472,108,58,48,-6]);
+
+// roads: r = main road, l = narrow lane
+const RD=[
+ ['r',[[617,800],[617,679],[617,361],[617,140]]],
+ ['r',[[617,140],[401,158],[152,258],[152,609],[232,609],[232,679]]],
+ ['r',[[781,679],[617,679],[401,679],[232,679]]],
+ ['r',[[781,679],[781,361],[781,57]]],
+ ['r',[[617,361],[781,361]]],
+ ['r',[[401,158],[401,679]]],
+ ...[140,212,284,440,513,588].map(y=>['l',[[617,y],[781,y]]]),
+ ...[285,378,477,574].map(y=>['l',[[401,y],[503,y]],14,'butt']),
+ ...[238,318].map(y=>['l',[[503,y],[617,y]],14,'butt']),
+ ['l',[[152,392],[316,392]],16,'butt'],['l',[[152,460],[316,460]],16,'butt'],
+ ['l',[[232,679],[92,679]]],
+ ['l',[[781,679],[781,770]]],
+ // 1 road behind 3P/3O, turning down beside the blue court into the top road
+ ['r',[[781,57],[609,57],[609,140.67]]],
+ // 2 lane between 3T and 3U, into 2FF
+ ['l',[[401,358],[316,358],[286,358]],16,'butt'],
+ // 3 lane between 3S/3R, continuing between 2AA/2BB and 2P/2Q to the left road
+ ['l',[[401,531],[316,531],[152,531]],16,'butt'],
+ // 4 lane between 4D and 4C
+ ['l',[[503,679],[503,772]]],
+ // 5 lane between 2O and 2M
+ ['l',[[152,604],[84,604]],12],
+ // 8 thin road between the garden and 2EE, ending at 3U
+ ['t',[[152,324],[316,324],[335,324]]]
+];
+const W={r:28,l:14,t:14}, COST={r:1,l:2.5,t:2.5}, GATE=[617,800], REACH=32;
+// every block is drawn the same size as 3J
+const BW=60*.8, BH=57*.8, FS=BH*.46;
+
+// ---------- helpers ----------
+const K=p=>p[0].toFixed(1)+','+p[1].toFixed(1);
+const hyp=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+function proj(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy;let t=((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L;t=Math.max(0,Math.min(1,t));const q=[a[0]+t*dx,a[1]+t*dy];return{t,q,d:hyp(p,q)}}
+function rectDist(b,q){const[,cx,cy,w,h,r=0]=b,a=-r*Math.PI/180,dx=q[0]-cx,dy=q[1]-cy,lx=dx*Math.cos(a)-dy*Math.sin(a),ly=dx*Math.sin(a)+dy*Math.cos(a);return Math.hypot(Math.max(Math.abs(lx)-w/2,0),Math.max(Math.abs(ly)-h/2,0))}
+
+// ---------- graph ----------
+const verts=RD.flatMap(([,p])=>p);
+const SEG=[];
+RD.forEach(([k,p])=>{for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i],pts=[{t:0,p:a},{t:1,p:b}];
+ verts.forEach(v=>{const r=proj(v,a,b);if(r.t>1e-3&&r.t<1-1e-3&&r.d<.75)pts.push({t:r.t,p:v})});
+ pts.sort((x,y)=>x.t-y.t);
+ for(let j=1;j<pts.length;j++)if(K(pts[j-1].p)!==K(pts[j].p))SEG.push({k,a:pts[j-1].p,b:pts[j].p})}});
+const NODE=new Map(),ADJ=new Map();
+SEG.forEach(s=>{const ka=K(s.a),kb=K(s.b),w=hyp(s.a,s.b)*COST[s.k];NODE.set(ka,s.a);NODE.set(kb,s.b);
+ (ADJ.get(ka)||ADJ.set(ka,[]).get(ka)).push([kb,w]);(ADJ.get(kb)||ADJ.set(kb,[]).get(kb)).push([ka,w])});
+const DIST=new Map(),PREV=new Map();
+{const todo=new Set(NODE.keys());NODE.forEach((_,k)=>DIST.set(k,Infinity));DIST.set(K(GATE),0);
+ while(todo.size){let u=null,best=Infinity;todo.forEach(k=>{if(DIST.get(k)<best){best=DIST.get(k);u=k}});if(u===null)break;todo.delete(u);
+  ADJ.get(u).forEach(([v,w])=>{const nd=best+w;if(nd<DIST.get(v)){DIST.set(v,nd);PREV.set(v,u)}})}}
+function pathTo(k){const out=[];for(let c=k;c;c=PREV.get(c))out.unshift(NODE.get(c));return out}
+
+// fixed stopping points: 2Q beside the children's slide; 2BB and 2CC share one stop between them, reached by the main road;
+// 2FF turns off the main road into the lane between 2EE/2FF and 2DD/2CC, and stops between 2FF and 2CC
+const STOP={'2Q':[232,635],'2BB':[262,460],'2CC':[262,460],'2FF':[262,392]};
+function routeTo(q){let best=null;
+ SEG.forEach(s=>{if(proj(q,s.a,s.b).d>.5)return;[s.a,s.b].forEach(e=>{const c=DIST.get(K(e))+hyp(e,q)*COST[s.k];if(!best||c<best.c)best={c,via:K(e)}})});
+ if(!best)return null;const pts=pathTo(best.via);if(hyp(pts[pts.length-1],q)>.5)pts.push(q);return pts}
+function route(b){if(STOP[b[0]])return routeTo(STOP[b[0]]);let best=null;const cand=[];
+ SEG.forEach(s=>{const{q,t}=proj([b[1],b[2]],s.a,s.b),d=rectDist(b,q);if(d<=REACH)cand.push({s,q,d,inner:t>0&&t<1})});
+ // stop beside the block on a road, not at a junction, whenever that is possible
+ // (a road that ends right at the block also counts)
+ const near=cand.filter(c=>c.inner||c.d<=5),use=near.length?near:cand;
+ use.forEach(({s,q,d})=>[s.a,s.b].forEach(e=>{const c=DIST.get(K(e))+hyp(e,q)*COST[s.k]+d;if(!best||c<best.c)best={c,via:K(e),q}}));
+ if(!best)return null;
+ const pts=pathTo(best.via);if(hyp(pts[pts.length-1],best.q)>.5)pts.push(best.q);return pts}
+
+function directions(pts,b){
+ const segs=[];for(let i=1;i<pts.length;i++){const dx=pts[i][0]-pts[i-1][0],dy=pts[i][1]-pts[i-1][1],L=Math.hypot(dx,dy);
+  // ignore tiny jogs between two roads so they don't read as extra turns
+  if((L>=10||(!segs.length&&L>3))&&!(i===pts.length-1&&L<15&&segs.length))segs.push([dx/L,dy/L])}
+ const steps=['S'];let h=segs[0]||[0,-1];
+ for(let i=1;i<segs.length;i++){const n=segs[i],cr=h[0]*n[1]-h[1]*n[0],dt=h[0]*n[0]+h[1]*n[1],ang=Math.atan2(cr,dt)*180/Math.PI;
+  if(Math.abs(ang)>40){steps.push(ang>0?'R':'L');h=n}else h=[h[0]+n[0]*.5,h[1]+n[1]*.5].map((v,_,a)=>v/Math.hypot(...a))}
+ const last=pts[pts.length-1],v=[b[1]-last[0],b[2]-last[1]],cr=h[0]*v[1]-h[1]*v[0],dt=h[0]*v[0]+h[1]*v[1],a=Math.atan2(cr,dt)*180/Math.PI;
+ return{steps,side:Math.abs(a)<30?'A':a>0?'R':'L'}}
+
+// ---------- draw map ----------
+const svg=document.getElementById('map');
+// drawn roads: each continuous road is one line, so joins stay straight and widths never taper
+const line=(p,w,cap='square')=>`<polyline points="${p}" stroke-width="${w}" stroke-linecap="${cap}"/>`;
+const roadPath=x=>[
+ line('781,140 617,140 401,158 152,258 152,609 232,609 232,679 92,679',W.r+x),
+ line('617,800 617,140',W.r+x,'butt'),
+ line('781,57 781,770',W.r+x),
+ line('791,57 609,57 609,141',20+x,'butt'),
+ line('232,679 781,679',W.r+x),
+ line('617,361 781,361',W.r+x),
+ line('401,158 401,679',W.r+x,'butt'),
+ // display only (not in the route finder): joins the lane ends from the blue court, down beside the pool garden, to the bottom road
+ line('503,212 503,679',10+x,'butt'),
+ // display only: thin road beside 3V-3Q, top road to bottom road
+ line('316,192.14 316,679',W.t+x,'butt'),
+ ...RD.filter(([k,p])=>k!=='r'&&![140].includes(p[0][1])&&p[1][0]!==92&&p[1][1]!==770).map(([k,p,w,cap])=>line(p.join(' '),(w||W[k])+x,cap||(k==='t'?'butt':'square')))
+].join('');
+// blocks between the garden and 3R are drawn a little smaller to leave room for wider roads
+// [width, height, font] for blocks drawn smaller than the standard 3J size
+const SIZE={};['2EE','2FF','2DD','2CC','2AA','2BB','3V','3U','3T','3S','3R','3Q'].forEach(n=>SIZE[n]=[n.length>2?52:42,40,19]);
+SIZE['3M']=SIZE['3N']=[48,40,21];SIZE['2M']=SIZE['2N']=[42,36,18];
+const bw=n=>SIZE[n]?SIZE[n][0]:(n.length>2?58:BW), bh=n=>SIZE[n]?SIZE[n][1]:BH, fsz=n=>SIZE[n]?SIZE[n][2]:FS;
+const blk=([n,cx,cy,,,r=0])=>`<g class="blk" data-n="${n}" transform="translate(${cx} ${cy}) rotate(${r})"><rect x="${-bw(n)/2}" y="${-bh(n)/2}" width="${bw(n)}" height="${bh(n)}" rx="3"/><text font-size="${fsz(n).toFixed(1)}" letter-spacing="${n.length>2?1.2:0}">${n}</text></g>`;
+svg.innerHTML=`<g id="world">
+<rect x="-1400" y="-1400" width="3700" height="3700" fill="#fde8ee"/>
+<rect x="70" y="44" width="792" height="740" rx="10" fill="#fbd5df"/>
+<g fill="var(--green)" stroke="var(--rim)" stroke-width="2">
+ <polygon points="170,271 305,216 305,313 170,313"/>
+ <rect x="512" y="403" width="84" height="259" rx="2"/>
+ <rect x="800" y="443" width="52" height="51"/>
+ <rect x="236" y="700" width="174" height="62"/>
+ <rect x="74" y="528" width="60" height="18"/>
+</g>
+<g fill="#7cc0ea" stroke="#2f6f99" stroke-width="2"><rect x="426" y="178" width="82" height="34"/><rect x="506" y="56" width="84" height="64"/></g>
+<rect x="250" y="604" width="54" height="62" fill="var(--court)" stroke="var(--rim)" stroke-width="2"/>
+<g transform="translate(-6 0)" fill="none" stroke="#5a3b1a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-label="Children's play area">
+ <path d="M270 657V631M278 657V631M270 639h8M270 647h8M268 631h12"/>
+ <path d="M280 631c6 0 9 4 13 11s7 13 13 13"/><path d="M279 637c6 2 9 6 12 11s6 9 12 10"/>
+</g>
+<g transform="translate(-6 0) translate(293 632) scale(.68) translate(-293 -632)" stroke="#000" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-label="Child on slide"><circle cx="291" cy="614" r="4.5" fill="#000" stroke="none"/><path d="M290 620l-3 10 9 2 4 8M289 622l-7-4-2-8M290 622l8-3 3-9"/></g>
+<rect x="521" y="417" width="60" height="70" fill="#f8eeb6" stroke="var(--rim)" stroke-width="2"/>
+<path d="M545 522c16-9 32 3 26 20-4 11 14 13 18 27 4 18-13 31-29 23-11-6-15 13-30 9-16-4-14-24-4-34 8-8-3-19 4-29z" fill="#3a8fde"/>
+<g fill="none" stroke="#1f2233" stroke-linejoin="miter">${roadPath(6)}</g>
+<g fill="none" stroke="#fff" stroke-linejoin="miter">${roadPath(0)}</g>
+<g fill="#9aa0a6" stroke="#4a4e57" stroke-width="1.6" aria-label="Elevated manholes"><circle cx="316" cy="212" r="5.5"/><circle cx="316" cy="246" r="5.5"/></g>
+<g id="rt"></g>
+<g id="blocks">${BL.map(blk).join('')}</g>
+<g id="hl"></g>
+<text id="gateT" x="617" y="786" text-anchor="middle" dominant-baseline="central" font-size="38" font-weight="900" letter-spacing=".5" fill="#0b2f8a" stroke="#fff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">GATE</text>
+<path id="gateA" d="M617 804l16 27h-32z" fill="var(--gate)"/></g>`;
+
+// ---------- view: drag, pinch zoom, two-finger rotate ----------
+const wrap=document.getElementById('mapwrap'),world=document.getElementById('world'),north=document.getElementById('north');
+const labels=[...svg.querySelectorAll('.blk text')],gateT=document.getElementById('gateT');
+const FULL=[62,40,870,840];
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+// view = world point shown at the screen centre, scale (px per map unit), rotation (radians)
+let VW=1,VH=1,V={cx:466,cy:440,s:.5,th:0},anim=0,lastTh=null;
+const wrapPi=a=>Math.atan2(Math.sin(a),Math.cos(a));
+const base=()=>Math.min(VW/808,VH/800);
+const clampS=v=>Math.max(base()*.6,Math.min(base()*9,v));
+function size(){VW=wrap.clientWidth||1;VH=wrap.clientHeight||1;svg.setAttribute('viewBox',`0 0 ${VW} ${VH}`)}
+function apply(){const c=Math.cos(V.th)*V.s,n=Math.sin(V.th)*V.s;
+ world.setAttribute('transform',`matrix(${c} ${n} ${-n} ${c} ${VW/2-(c*V.cx-n*V.cy)} ${VH/2-(n*V.cx+c*V.cy)})`);
+ if(V.th!==lastTh){lastTh=V.th;const d=-V.th*180/Math.PI; // keep text upright
+  labels.forEach(t=>t.setAttribute('transform',`rotate(${d.toFixed(2)})`));placeGate(d);
+  north.hidden=Math.abs(wrapPi(V.th))<.01;north.firstElementChild.style.transform=`rotate(${-d}deg)`}}
+// GATE stays upright and sits on the road above the arrow; as the map turns it moves out just far enough never to touch the arrow
+let GB=null;
+function placeGate(d){if(!GB){const b=gateT.getBBox();GB=[b.width/2,b.height/2]}
+ const r=d*Math.PI/180,y=817.5-(13.5+9+GB[1]*Math.abs(Math.cos(r))+GB[0]*Math.abs(Math.sin(r)));
+ gateT.setAttribute('y',y.toFixed(1));gateT.setAttribute('transform',`rotate(${d.toFixed(2)} 617 ${y.toFixed(1)})`)}
+function toWorld([px,py]){const dx=px-VW/2,dy=py-VH/2,c=Math.cos(V.th),n=Math.sin(V.th);return[V.cx+(c*dx+n*dy)/V.s,V.cy+(-n*dx+c*dy)/V.s]}
+// put world point w under screen point p, with the given scale and rotation
+function anchor(w,[px,py],s2,th2){const dx=px-VW/2,dy=py-VH/2,c=Math.cos(th2),n=Math.sin(th2);V={cx:w[0]-(c*dx+n*dy)/s2,cy:w[1]-(-n*dx+c*dy)/s2,s:s2,th:th2};apply()}
+function tween(t,smooth=true){cancelAnimationFrame(anim);
+ if(reduce||!smooth){V=t;apply();return}
+ const s0={...V},dth=wrapPi(t.th-s0.th),t0=performance.now();
+ const step=now=>{let k=Math.min((now-t0)/380,1);k=1-(1-k)**3;
+  V={cx:s0.cx+(t.cx-s0.cx)*k,cy:s0.cy+(t.cy-s0.cy)*k,s:s0.s+(t.s-s0.s)*k,th:s0.th+dth*k};apply();if(k<1)anim=requestAnimationFrame(step)};
+ anim=requestAnimationFrame(step)}
+// fit a map box on screen, keeping the current rotation
+function fit([x1,y1,x2,y2],minW=0,smooth=true,th=V.th){const w=Math.max(x2-x1,minW),h=y2-y1,c=Math.abs(Math.cos(th)),n=Math.abs(Math.sin(th));
+ tween({cx:(x1+x2)/2,cy:(y1+y2)/2,s:Math.min(VW/(w*c+h*n),VH/(w*n+h*c)),th},smooth)}
+north.onclick=()=>tween({...V,th:0});
+const ptr=new Map();let moved=0,twoFinger=false;
+const loc=e=>{const r=svg.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+svg.addEventListener('pointerdown',e=>{try{svg.setPointerCapture(e.pointerId)}catch(_){}ptr.set(e.pointerId,loc(e));if(ptr.size===1){moved=0;twoFinger=false}if(ptr.size===2)twoFinger=true;cancelAnimationFrame(anim)});
+svg.addEventListener('pointermove',e=>{if(!ptr.has(e.pointerId))return;const old=[...ptr.values()],o=ptr.get(e.pointerId),p=loc(e);ptr.set(e.pointerId,p);
+ if(ptr.size===1){moved+=Math.abs(p[0]-o[0])+Math.abs(p[1]-o[1]);anchor(toWorld(o),p,V.s,V.th)}
+ else if(ptr.size===2){moved+=99;const nw=[...ptr.values()],mid=a=>[(a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2],
+   dist=a=>Math.hypot(a[1][0]-a[0][0],a[1][1]-a[0][1]),ang=a=>Math.atan2(a[1][1]-a[0][1],a[1][0]-a[0][0]);
+  const w=toWorld(mid(old));anchor(w,mid(nw),clampS(V.s*dist(nw)/Math.max(dist(old),1)),V.th+wrapPi(ang(nw)-ang(old)))}});
+const up=e=>{const tap=ptr.size===1&&moved<8;ptr.delete(e.pointerId);
+ if(tap&&e.type==='pointerup'){const g=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-n]');if(g)select(g.dataset.n,true)}
+ // a rotation that ends close to upright snaps back to upright
+ if(!ptr.size&&twoFinger&&Math.abs(wrapPi(V.th))<.1&&V.th!==0)tween({...V,th:0})};
+svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
+svg.addEventListener('wheel',e=>{e.preventDefault();const p=loc(e),w=toWorld(p);
+ if(e.shiftKey)anchor(w,p,V.s,V.th+e.deltaY*.003);else anchor(w,p,clampS(V.s*(e.deltaY>0?1/1.15:1.15)),V.th)},{passive:false});
+const ro=new ResizeObserver(()=>{if(!wrap.clientWidth)return;size();apply()});
+ro.observe(wrap);size();
+
+// ---------- names, search ----------
+const order=s=>(s.length-1)*100+s.charCodeAt(1);
+const NAMES=new Set(BL.map(b=>b[0]));
+const BYN=new Map(BL.map(b=>[b[0],b]));
+const phaseList=p=>BL.map(b=>b[0]).filter(n=>n[0]===p).sort((a,b)=>order(a)-order(b));
+const GU=[['ડબલ્યુ','W'],['ડબ્લ્યુ','W'],['ક્યૂ','Q'],['ક્યુ','Q'],['એક્સ','X'],['ઝેડ','Z'],['વાય','Y'],['વાઈ','Y'],['આઈ','I'],['એફ','F'],['એચ','H'],['એલ','L'],['એમ','M'],['એન','N'],['આર','R'],['એસ','S'],['બી','B'],['સી','C'],['ડી','D'],['જી','G'],['જે','J'],['કે','K'],['પી','P'],['ટી','T'],['યુ','U'],['યૂ','U'],['વી','V'],['ઓ','O'],['એ','A'],['ઈ','E'],['ડબલ','DOUBLE']];
+const HI=[['डब्ल्यू','W'],['क्यू','Q'],['एक्स','X'],['ज़ेड','Z'],['जेड','Z'],['वाई','Y'],['आई','I'],['एफ','F'],['एच','H'],['एल','L'],['एम','M'],['एन','N'],['आर','R'],['एस','S'],['बी','B'],['सी','C'],['डी','D'],['जी','G'],['जे','J'],['के','K'],['पी','P'],['टी','T'],['यू','U'],['वी','V'],['ओ','O'],['ए','A'],['ई','E'],['डबल','DOUBLE']];
+const LETTERMAP=[...GU,...HI].sort((a,b)=>b[0].length-a[0].length);
+function norm(s){s=s.toUpperCase().replace(/[૦-૯]/g,d=>'૦૧૨૩૪૫૬૭૮૯'.indexOf(d)).replace(/[०-९]/g,d=>'०१२३४५६७८९'.indexOf(d))
+  .replace(/બ્લોક|બ્લૉક|ટાવર|ब्लॉक|ब्लाक|टावर|BLOCK|BLK|TOWER|TWR/g,' ');
+ LETTERMAP.forEach(([g,l])=>{s=s.split(g).join(l)});
+ return s.replace(/[^A-Z0-9]/g,'').replace(/DOUBLE([A-Z])/g,'$1$1')}
+function parse(raw){let s=norm(raw);if(!s)return'';
+ let m=s.match(/^([A-Z]{1,2})([234])(\d*)$/);if(m)s=m[2]+m[1]+m[3];
+ s=s.replace(/^([234])0/,'$1O').replace(/^([234])1/,'$1I');
+ m=s.match(/^([234])([A-Z]{0,2})/);if(!m)return null;
+ let L=m[2];if(L.length===2&&L[0]!==L[1])L=L[0];return m[1]+L}
+
+// ---------- UI ----------
+const $=id=>document.getElementById(id);
+const q=$('q'),sugg=$('sugg'),grid=$('grid'),phases=$('phases');
+let phase='2',cur=null;
+phases.innerHTML=['2','3','4'].map(p=>`<button role="tab" data-p="${p}">${p}</button>`).join('');
+function setPhase(p){phase=p;phases.querySelectorAll('button').forEach(b=>b.setAttribute('aria-selected',b.dataset.p===p));
+ grid.innerHTML=phaseList(p).map(n=>`<button data-n="${n}">${n}</button>`).join('')}
+phases.onclick=e=>{const b=e.target.closest('[data-p]');if(b)setPhase(b.dataset.p)};
+grid.onclick=e=>{const b=e.target.closest('[data-n]');if(b)select(b.dataset.n,true)};
+sugg.onclick=e=>{const b=e.target.closest('[data-n]');if(b)select(b.dataset.n,true)};
+let hits=[];
+function onType(){const raw=q.value;$('qx').hidden=!raw;const base=parse(raw);hits=[];
+ const sbox=q.closest('.sbox');sbox.classList.remove('bad');
+ if(base&&base[0]!==phase)setPhase(base[0]);
+ if(!raw.trim()){sugg.innerHTML='';return}
+ if(/^[A-Z]{1,2}$/.test(norm(raw))){sugg.innerHTML='';return}
+ if(base===null||(base&&base.length>1&&!phaseList(base[0]).some(n=>n.startsWith(base)))){sugg.innerHTML='<p>No block with that name</p>';sbox.classList.add('bad');return}
+ if(!base||base.length<2){sugg.innerHTML='';return}
+ const exact=NAMES.has(base)?base:null;hits=[exact,...phaseList(base[0]).filter(n=>n.startsWith(base)&&n!==exact)].filter(Boolean).slice(0,6);
+ // a complete name with no longer twin (2M, 3A, 2AA) shows its route at once; only pairs like 2A / 2AA ask which one
+ if(exact&&hits.length===1){sugg.innerHTML='';select(exact,true);return}
+ sugg.innerHTML=hits.map((n,i)=>`<button data-n="${n}" class="${i===0&&exact?'hit':''}">${n}</button>`).join('')}
+const caret=$('caret'),pen=document.createElement('canvas').getContext('2d'),idle=()=>{const c=getComputedStyle(q),t=q.value.toUpperCase();pen.font=`${c.fontWeight} ${c.fontSize} ${c.fontFamily}`;
+ caret.hidden=document.activeElement===q;caret.style.left=(t?10+pen.measureText(t).width+t.length*.6:3)+'px'};
+q.addEventListener('input',()=>{onType();idle()});q.addEventListener('focus',idle);q.addEventListener('blur',idle);
+$('sf').addEventListener('submit',e=>{e.preventDefault();const base=parse(q.value);if(base&&NAMES.has(base))select(base,true);else if(hits.length===1)select(hits[0],true)});
+$('qx').onclick=()=>{q.value='';onType();q.focus()};
+
+const ICON={S:'<path d="M12 21V5M6 11l6-6 6 6"/>',L:'<path d="M17 21v-7a4 4 0 0 0-4-4H5M10 5 5 10l5 5"/>',R:'<path d="M7 21v-7a4 4 0 0 1 4-4h8M14 5l5 5-5 5"/>',E:'<path d="M6 21V4h11l-2.5 4L17 12H6"/>'};
+const ic=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
+const TXT={S:'Go straight',L:'Turn left',R:'Turn right',sR:'on your right',sL:'on your left',sA:'straight ahead'};
+function renderSteps(){const{n,steps,side}=cur;
+ $('steps').innerHTML=steps.map(s=>`<li>${ic(s)}${TXT[s]}</li>`).join('')+`<li class="end">${ic('E')}${n} · ${TXT['s'+side]}</li>`}
+
+function select(n,user,hist='push'){const b=BYN.get(n);if(!b)return;const pts=route(b);if(!pts)return;
+ const{steps,side}=directions(pts,b);
+ const xs=pts.map(p=>p[0]).concat(b[1]-BW/2,b[1]+BW/2,570,664),ys=pts.map(p=>p[1]).concat(b[2]-BH/2,b[2]+BH/2,770);
+ const box=[Math.min(...xs)-30,Math.min(...ys)-30,Math.max(...xs)+30,Math.max(...ys)+55];
+ cur={n,b,pts,steps,side,box};
+ const pl=pts.map(p=>p.map(v=>v.toFixed(1)).join(',')).join(' ');
+ $('rt').innerHTML=`<polyline points="${pl}" fill="none" stroke="var(--routeDk)" stroke-width="17" stroke-linejoin="round" stroke-linecap="round"/><polyline points="${pl}" fill="none" stroke="var(--route)" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/><polyline class="flow" points="${pl}" fill="none" stroke="#fff" stroke-width="3.5" stroke-dasharray="2 14" stroke-linecap="round"/>`;
+ svg.querySelectorAll('.blk').forEach(g=>g.classList.toggle('on',g.dataset.n===n));
+ const g=svg.querySelector(`.blk[data-n="${n}"]`);$('blocks').appendChild(g);
+ $('hl').innerHTML=`<g transform="translate(${b[1]} ${b[2]}) rotate(${b[5]||0})"><rect class="ring" x="${-bw(n)/2}" y="${-bh(n)/2}" width="${bw(n)}" height="${bh(n)}" rx="3"/></g>`;
+ $('dname').textContent=n;
+ renderSteps();
+ $('note').textContent='';
+ q.value='';onType();idle();q.blur();$('panel').scrollTop=0;
+ // the first route pushes one history entry; changing block just replaces it, so one back press always returns to the start
+ try{if(hist==='push'&&!(history.state&&history.state.r))history.pushState({r:1},'','#'+n);else if(hist!=='none')history.replaceState({r:1},'','#'+n)}catch(_){}}
+
+const baseUrl=()=>location.pathname+location.search.replace(/([?&])b=[^&]*&?/,'$1').replace(/[?&]$/,'');
+// fresh start: no route, empty search, phase 2, whole map upright
+function reset(){cur=null;$('rt').innerHTML='';$('hl').innerHTML='';svg.querySelectorAll('.blk.on').forEach(g=>g.classList.remove('on'));
+ $('info').hidden=true;$('pick').hidden=false;q.value='';onType();setPhase('2');idle();q.blur();$('panel').scrollTop=0;fit(FULL,0,true,0)}
+$('back').onclick=()=>{if(history.state&&history.state.r)history.back();else reset()};
+addEventListener('popstate',()=>{let n='';try{n=parse(decodeURIComponent(location.hash.slice(1)))}catch(_){}
+ if(n&&NAMES.has(n))select(n,false,'none');else reset()});
+$('share').onclick=async()=>{const url=location.href.split('#')[0].replace(/([?&])b=[^&]*&?/,'$1').replace(/[?&]$/,'')+'#'+cur.n;
+ try{await navigator.clipboard.writeText(url);$('note').textContent='Link copied: '+url}catch(_){$('note').textContent='Link: '+url}};
+
+// ---------- start ----------
+setPhase('2');
+window.__route=n=>{const b=BYN.get(n),p=b&&route(b);return p&&{pts:p,...directions(p,b)}};
+// a shared link (#2B or ?b=2B) opens with the route; back from it also lands on the fresh page
+function fromUrl(){let want='';try{want=new URLSearchParams(location.search).get('b')||decodeURIComponent(location.hash.slice(1))}catch(_){}
+ const base=want&&parse(want);if(!(base&&NAMES.has(base)))return;
+ try{history.replaceState(null,'',baseUrl())}catch(_){}
+ select(base,false,'push')}
+// phone: size the panel so the third row of block buttons peeks out, showing there is more to scroll
+const app=$('app'),panel=$('panel');
+function sizePanel(){if(innerWidth>=820){app.style.gridTemplateRows='';return}
+ const b=grid.firstElementChild;if(!b)return;const pr=panel.getBoundingClientRect(),gr=grid.getBoundingClientRect();
+ const want=gr.top-pr.top+panel.scrollTop+(b.offsetHeight+8)*2+b.offsetHeight*.45;
+ app.style.gridTemplateRows=`minmax(0,1fr) ${Math.round(Math.min(innerHeight*.58,Math.max(innerHeight*.3,want)))}px`}
+sizePanel();addEventListener('resize',sizePanel);
+requestAnimationFrame(()=>{size();fit(FULL,0,false);fromUrl()});
+}
+</script>
+</body>
+</html>
