@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Society block map</title>
+<!-- Usage stats (GoatCounter). -->
+<script data-goatcounter="https://kushagra.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 <meta name="claude:search" content="A phone-first map of a housing society for drivers at the gate. Pick or type a block name and the road from the gate to that block turns orange, with turn-by-turn arrows. Flat navy blocks on a light pink plan with white roads, like a printed site plan or campus wayfinding map.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
@@ -105,6 +107,14 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--route);outline-
 
 <script>
 {
+// ---------- usage stats ----------
+// counts anonymous events in GoatCounter; events fired before its script loads are queued briefly
+const TQ=[];
+function track(name){const gc=window.goatcounter;if(gc&&gc.count){try{gc.count({path:name,event:true})}catch(_){}}else if(TQ.length<20)TQ.push(name)}
+{let n=0;const t=setInterval(()=>{const gc=window.goatcounter;if(gc&&gc.count){clearInterval(t);TQ.splice(0).forEach(track)}else if(++n>40)clearInterval(t)},250)}
+// a route was shown: which block, and how the driver picked it
+function pick(n,via){select(n,true);if(cur&&cur.n===n){track('route-'+n);track('via-'+via)}}
+let rotTracked=false,badT=0;
 // ---------- data (map units) ----------
 // [name, centreX, centreY, width, height, rotationDeg]
 const BL=[];
@@ -267,7 +277,7 @@ function apply(){const c=Math.cos(V.th)*V.s,n=Math.sin(V.th)*V.s;
  world.setAttribute('transform',`matrix(${c} ${n} ${-n} ${c} ${VW/2-(c*V.cx-n*V.cy)} ${VH/2-(n*V.cx+c*V.cy)})`);
  if(V.th!==lastTh){lastTh=V.th;const d=-V.th*180/Math.PI; // keep text upright
   labels.forEach(t=>t.setAttribute('transform',`rotate(${d.toFixed(2)})`));placeGate(d);
-  north.hidden=Math.abs(wrapPi(V.th))<.01;north.firstElementChild.style.transform=`rotate(${-d}deg)`}}
+  north.hidden=Math.abs(wrapPi(V.th))<.01;if(!north.hidden&&!rotTracked){rotTracked=true;track('rotated-map')}north.firstElementChild.style.transform=`rotate(${-d}deg)`}}
 // GATE stays upright and sits on the road above the arrow; as the map turns it moves out just far enough never to touch the arrow
 let GB=null;
 function placeGate(d){if(!GB){const b=gateT.getBBox();GB=[b.width/2,b.height/2]}
@@ -295,7 +305,7 @@ svg.addEventListener('pointermove',e=>{if(!ptr.has(e.pointerId))return;const old
    dist=a=>Math.hypot(a[1][0]-a[0][0],a[1][1]-a[0][1]),ang=a=>Math.atan2(a[1][1]-a[0][1],a[1][0]-a[0][0]);
   const w=toWorld(mid(old));anchor(w,mid(nw),clampS(V.s*dist(nw)/Math.max(dist(old),1)),V.th+wrapPi(ang(nw)-ang(old)))}});
 const up=e=>{const tap=ptr.size===1&&moved<8;ptr.delete(e.pointerId);
- if(tap&&e.type==='pointerup'){const g=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-n]');if(g)select(g.dataset.n,true)}
+ if(tap&&e.type==='pointerup'){const g=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-n]');if(g)pick(g.dataset.n,'map')}
  // a rotation that ends close to upright snaps back to upright
  if(!ptr.size&&twoFinger&&Math.abs(wrapPi(V.th))<.1&&V.th!==0)tween({...V,th:0})};
 svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
@@ -330,24 +340,26 @@ phases.innerHTML=['2','3','4'].map(p=>`<button role="tab" data-p="${p}">${p}</bu
 function setPhase(p){phase=p;phases.querySelectorAll('button').forEach(b=>b.setAttribute('aria-selected',b.dataset.p===p));
  grid.innerHTML=phaseList(p).map(n=>`<button data-n="${n}">${n}</button>`).join('')}
 phases.onclick=e=>{const b=e.target.closest('[data-p]');if(b)setPhase(b.dataset.p)};
-grid.onclick=e=>{const b=e.target.closest('[data-n]');if(b)select(b.dataset.n,true)};
-sugg.onclick=e=>{const b=e.target.closest('[data-n]');if(b)select(b.dataset.n,true)};
+grid.onclick=e=>{const b=e.target.closest('[data-n]');if(b)pick(b.dataset.n,'button')};
+sugg.onclick=e=>{const b=e.target.closest('[data-n]');if(b)pick(b.dataset.n,'choice')};
 let hits=[];
-function onType(){const raw=q.value;$('qx').hidden=!raw;const base=parse(raw);hits=[];
+function onType(){clearTimeout(badT);const raw=q.value;$('qx').hidden=!raw;const base=parse(raw);hits=[];
  const sbox=q.closest('.sbox');sbox.classList.remove('bad');
  if(base&&base[0]!==phase)setPhase(base[0]);
  if(!raw.trim()){sugg.innerHTML='';return}
  if(/^[A-Z]{1,2}$/.test(norm(raw))){sugg.innerHTML='';return}
- if(base===null||(base&&base.length>1&&!phaseList(base[0]).some(n=>n.startsWith(base)))){sugg.innerHTML='<p>No block with that name</p>';sbox.classList.add('bad');return}
+ if(base===null||(base&&base.length>1&&!phaseList(base[0]).some(n=>n.startsWith(base)))){sugg.innerHTML='<p>No block with that name</p>';sbox.classList.add('bad');
+  // a wrong name the driver settles on (not every keystroke) is counted, to show which names people get wrong
+  clearTimeout(badT);const bad=norm(raw).slice(0,6);badT=setTimeout(()=>track('notfound-'+bad),1500);return}
  if(!base||base.length<2){sugg.innerHTML='';return}
  const exact=NAMES.has(base)?base:null;hits=[exact,...phaseList(base[0]).filter(n=>n.startsWith(base)&&n!==exact)].filter(Boolean).slice(0,6);
  // a complete name with no longer twin (2M, 3A, 2AA) shows its route at once; only pairs like 2A / 2AA ask which one
- if(exact&&hits.length===1){sugg.innerHTML='';select(exact,true);return}
+ if(exact&&hits.length===1){sugg.innerHTML='';pick(exact,'typed');return}
  sugg.innerHTML=hits.map((n,i)=>`<button data-n="${n}" class="${i===0&&exact?'hit':''}">${n}</button>`).join('')}
 const caret=$('caret'),pen=document.createElement('canvas').getContext('2d'),idle=()=>{const c=getComputedStyle(q),t=q.value.toUpperCase();pen.font=`${c.fontWeight} ${c.fontSize} ${c.fontFamily}`;
  caret.hidden=document.activeElement===q;caret.style.left=(t?10+pen.measureText(t).width+t.length*.6:3)+'px'};
 q.addEventListener('input',()=>{onType();idle()});q.addEventListener('focus',idle);q.addEventListener('blur',idle);
-$('sf').addEventListener('submit',e=>{e.preventDefault();const base=parse(q.value);if(base&&NAMES.has(base))select(base,true);else if(hits.length===1)select(hits[0],true)});
+$('sf').addEventListener('submit',e=>{e.preventDefault();const base=parse(q.value);if(base&&NAMES.has(base))pick(base,'typed');else if(hits.length===1)pick(hits[0],'typed')});
 $('qx').onclick=()=>{q.value='';onType();q.focus()};
 
 const ICON={S:'<path d="M12 21V5M6 11l6-6 6 6"/>',L:'<path d="M17 21v-7a4 4 0 0 0-4-4H5M10 5 5 10l5 5"/>',R:'<path d="M7 21v-7a4 4 0 0 1 4-4h8M14 5l5 5-5 5"/>',E:'<path d="M6 21V4h11l-2.5 4L17 12H6"/>'};
@@ -375,7 +387,7 @@ function select(n,user,hist='push'){const b=BYN.get(n);if(!b)return;const pts=ro
 
 const baseUrl=()=>location.pathname+location.search.replace(/([?&])b=[^&]*&?/,'$1').replace(/[?&]$/,'');
 // fresh start: no route, empty search, phase 2, whole map upright
-function reset(){cur=null;$('rt').innerHTML='';$('hl').innerHTML='';svg.querySelectorAll('.blk.on').forEach(g=>g.classList.remove('on'));
+function reset(){if(cur)track('back-to-start');cur=null;$('rt').innerHTML='';$('hl').innerHTML='';svg.querySelectorAll('.blk.on').forEach(g=>g.classList.remove('on'));
  $('info').hidden=true;$('pick').hidden=false;q.value='';onType();setPhase('2');idle();q.blur();$('panel').scrollTop=0;fit(FULL,0,true,0)}
 $('back').onclick=()=>{if(history.state&&history.state.r)history.back();else reset()};
 addEventListener('popstate',()=>{let n='';try{n=parse(decodeURIComponent(location.hash.slice(1)))}catch(_){}
@@ -390,7 +402,7 @@ window.__route=n=>{const b=BYN.get(n),p=b&&route(b);return p&&{pts:p,...directio
 function fromUrl(){let want='';try{want=new URLSearchParams(location.search).get('b')||decodeURIComponent(location.hash.slice(1))}catch(_){}
  const base=want&&parse(want);if(!(base&&NAMES.has(base)))return;
  try{history.replaceState(null,'',baseUrl())}catch(_){}
- select(base,false,'push')}
+ select(base,false,'push');track('route-'+base);track('via-link')}
 // phone: size the panel so the third row of block buttons peeks out, showing there is more to scroll
 const app=$('app'),panel=$('panel');
 function sizePanel(){if(innerWidth>=820){app.style.gridTemplateRows='';return}
